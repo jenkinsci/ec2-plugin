@@ -47,6 +47,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import jenkins.model.Jenkins;
+import org.apache.commons.io.output.CloseShieldOutputStream;
 import org.apache.sshd.client.SshClient;
 import org.apache.sshd.client.channel.ChannelExec;
 import org.apache.sshd.client.future.ConnectFuture;
@@ -129,6 +130,9 @@ public abstract class EC2SSHLauncher extends EC2ComputerLauncher {
         remotingSession.auth().await(timeout);
         ChannelExec agentExecChannel = remotingSession.createExecChannel(
                 launchString, StandardCharsets.US_ASCII, null, Collections.emptyMap());
+        // Drain stderr separately so it cannot exhaust the shared SSH channel window.
+        // The channel does not own the Jenkins agent log stream.
+        agentExecChannel.setErr(CloseShieldOutputStream.wrap(logger));
         agentExecChannel.open().verify(timeout);
 
         InputStream invertedOut = agentExecChannel.getInvertedOut();
