@@ -67,8 +67,7 @@ class RemotingStderrFlowControlTest {
                 EC2UnixLauncher launcher = spy(new EC2UnixLauncher());
                 doReturn(session).when(launcher).connectToSsh(computer, TaskListener.NULL, template);
 
-                launcher.launchRemotingAgent(
-                        computer, TaskListener.NULL, "stderr-flood", template, TIMEOUT_MS, logger);
+                launcher.launchRemotingAgent(computer, TaskListener.NULL, "stderr-flood", template, TIMEOUT_MS, logger);
 
                 ArgumentCaptor<InputStream> stdout = ArgumentCaptor.forClass(InputStream.class);
                 ArgumentCaptor<OutputStream> stdin = ArgumentCaptor.forClass(OutputStream.class);
@@ -86,7 +85,9 @@ class RemotingStderrFlowControlTest {
                 reader.setDaemon(true);
                 reader.start();
                 try {
-                    assertEquals(RESPONSE, roundTrip.get(TIMEOUT_MS, TimeUnit.MILLISECONDS).intValue());
+                    assertEquals(
+                            RESPONSE,
+                            roundTrip.get(TIMEOUT_MS, TimeUnit.MILLISECONDS).intValue());
                     assertEquals(STDERR_SIZE, log.size(), "All stderr bytes must reach the agent log");
                 } finally {
                     roundTrip.cancel(true);
