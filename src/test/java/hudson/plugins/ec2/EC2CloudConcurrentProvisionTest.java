@@ -8,6 +8,7 @@ import hudson.model.Node;
 import hudson.plugins.ec2.util.AmazonEC2FactoryMockImpl;
 import hudson.plugins.ec2.util.SSHCredentialHelper;
 import java.security.Security;
+import java.time.Instant;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
@@ -17,7 +18,11 @@ import org.junit.jupiter.api.Test;
 import org.jvnet.hudson.test.Issue;
 import org.jvnet.hudson.test.JenkinsRule;
 import org.jvnet.hudson.test.junit.jupiter.WithJenkins;
+import software.amazon.awssdk.services.ec2.model.Instance;
+import software.amazon.awssdk.services.ec2.model.InstanceState;
+import software.amazon.awssdk.services.ec2.model.InstanceStateName;
 import software.amazon.awssdk.services.ec2.model.InstanceType;
+import software.amazon.awssdk.services.ec2.model.Tag;
 
 /**
  * Instance caps under concurrent provisioning requests. Requests that arrive within the instance
@@ -58,6 +63,42 @@ class EC2CloudConcurrentProvisionTest {
         provisionConcurrently(cloud, 4);
 
         assertThat("the templates had headroom, but the cloud did not", instanceCount(), equalTo(2));
+    }
+
+    @Test
+    @Issue("2046")
+    void testTemplateCountIsNotReusedAfterAnotherTemplateRefreshesTheCache() throws Exception {
+        SlaveTemplate first = template("first", InstanceType.T2_MICRO, 1);
+        SlaveTemplate second = template("second", InstanceType.M1_LARGE, 1);
+        EC2Cloud cloud = cloud("20", first, second);
+        AmazonEC2FactoryMockImpl.instances.add(runningInstance("i-second", second));
+
+        long start = System.currentTimeMillis();
+        assertThat("the second template is at its cap", cloud.getPossibleNewSlavesCount(second, start), equalTo(0));
+
+        // the second template's agent terminates on idle
+        AmazonEC2FactoryMockImpl.instances.clear();
+        // well after the cache's lifetime, only the first template asks for a count
+        long later = start + TimeUnit.HOURS.toMillis(1);
+        assertThat(cloud.getPossibleNewSlavesCount(first, later), equalTo(1));
+
+        assertThat(
+                "the second template's count is an hour old and must be counted again",
+                cloud.getPossibleNewSlavesCount(second, later + 1),
+                equalTo(1));
+    }
+
+    private static Instance runningInstance(String id, SlaveTemplate template) {
+        return Instance.builder()
+                .instanceId(id)
+                .imageId(template.getAmi())
+                .tags(Tag.builder()
+                        .key(EC2Tag.TAG_NAME_JENKINS_SLAVE_TYPE)
+                        .value(EC2Cloud.getSlaveTypeTagValue(EC2Cloud.EC2_SLAVE_TYPE_DEMAND, template.description))
+                        .build())
+                .state(InstanceState.builder().name(InstanceStateName.RUNNING).build())
+                .launchTime(Instant.now())
+                .build();
     }
 
     /**
