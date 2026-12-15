@@ -1,5 +1,6 @@
 package hudson.plugins.ec2.ssh;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
@@ -10,10 +11,13 @@ import hudson.plugins.ec2.EC2Cloud;
 import hudson.plugins.ec2.EC2Computer;
 import hudson.plugins.ec2.SlaveTemplate;
 import hudson.plugins.ec2.util.SSHClientManager;
+import hudson.remoting.Channel;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
 import org.apache.sshd.client.SshClient;
 import org.apache.sshd.client.channel.ChannelExec;
 import org.apache.sshd.client.future.AuthFuture;
@@ -24,6 +28,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.jvnet.hudson.test.JenkinsRule;
 import org.jvnet.hudson.test.junit.jupiter.WithJenkins;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.MockedStatic;
 import software.amazon.awssdk.core.exception.SdkException;
 
@@ -117,5 +123,40 @@ class LaunchRemotingAgentThreadLeakTest {
 
         verify(mockSshClient, never()).stop();
         verify(mockSshClient, never()).close();
+    }
+
+    @Test
+    void remotingStderrIsForwardedBeforeChannelOpenWithoutClosingAgentLog() throws Exception {
+        EC2WindowsSSHLauncher launcher = spy(new EC2WindowsSSHLauncher());
+        ChannelExec channel = mock(ChannelExec.class);
+        OpenFuture openFuture = mock(OpenFuture.class);
+        InputStream stdout = mock(InputStream.class);
+        OutputStream stdin = mock(OutputStream.class);
+        ByteArrayOutputStream log = new ByteArrayOutputStream();
+
+        doReturn(mockClientSession).when(launcher).connectToSsh(any(), any(), any());
+        when(mockClientSession.auth()).thenReturn(mockAuthFuture);
+        when(mockClientSession.createExecChannel(any(), any(), any(), any())).thenReturn(channel);
+        when(channel.open()).thenReturn(openFuture);
+        when(channel.getInvertedOut()).thenReturn(stdout);
+        when(channel.getInvertedIn()).thenReturn(stdin);
+
+        try (PrintStream logger = new PrintStream(log, true, StandardCharsets.UTF_8)) {
+            launcher.launchRemotingAgent(
+                    mockEC2Computer, mockListener, "java -jar remoting.jar", mockTemplate, 10_000L, logger);
+
+            ArgumentCaptor<OutputStream> stderr = ArgumentCaptor.forClass(OutputStream.class);
+            InOrder order = inOrder(channel);
+            order.verify(channel).setErr(stderr.capture());
+            order.verify(channel).open();
+            verify(mockEC2Computer).setChannel(same(stdout), same(stdin), same(logger), any(Channel.Listener.class));
+
+            stderr.getValue().write("agent stderr\n".getBytes(StandardCharsets.UTF_8));
+            stderr.getValue().close();
+            logger.print("agent log remains open\n");
+            logger.flush();
+
+            assertEquals("agent stderr\nagent log remains open\n", log.toString(StandardCharsets.UTF_8));
+        }
     }
 }
