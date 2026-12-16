@@ -182,7 +182,13 @@ public class EC2Cloud extends Cloud {
 
     private volatile long instanceCountCacheTimestamp;
     private volatile int cachedTotalSlaves = -1;
-    private transient ConcurrentHashMap<String, Integer> cachedTemplateSlaves = new ConcurrentHashMap<>();
+    /**
+     * Each template's count with the time it was taken. The total above is recounted whenever any
+     * template is, so its timestamp says nothing about how old another template's count is.
+     */
+    private transient ConcurrentHashMap<String, CachedCount> cachedTemplateSlaves = new ConcurrentHashMap<>();
+
+    private record CachedCount(int count, long timestamp) {}
 
     /**
      * How long a launched instance keeps counting against the caps while EC2 has not reported it.
@@ -1378,15 +1384,22 @@ public class EC2Cloud extends Cloud {
      * @see <a href="https://github.com/jenkinsci/ec2-plugin/issues/2030">ec2-plugin issue 2030</a>
      */
     private int getPossibleNewSlavesCount(SlaveTemplate template) throws SdkException {
-        long now = System.currentTimeMillis();
+        return getPossibleNewSlavesCount(template, System.currentTimeMillis());
+    }
+
+    @VisibleForTesting
+    int getPossibleNewSlavesCount(SlaveTemplate template, long now) throws SdkException {
         String templateKey = templateCountKey(template);
 
         if (now - instanceCountCacheTimestamp < INSTANCE_COUNT_CACHE_TTL_MS) {
             int total = cachedTotalSlaves;
-            Integer templateCount = cachedTemplateSlaves.get(templateKey);
-            if (total >= 0 && templateCount != null && templateCount >= 0) {
+            CachedCount templateCount = cachedTemplateSlaves.get(templateKey);
+            if (total >= 0
+                    && templateCount != null
+                    && templateCount.count() >= 0
+                    && now - templateCount.timestamp() < INSTANCE_COUNT_CACHE_TTL_MS) {
                 int availableTotalSlaves = instanceCap - total - countInFlight(null);
-                int availableAmiSlaves = template.getInstanceCap() - templateCount - countInFlight(templateKey);
+                int availableAmiSlaves = template.getInstanceCap() - templateCount.count() - countInFlight(templateKey);
                 return Math.min(availableAmiSlaves, availableTotalSlaves);
             }
         }
@@ -1396,7 +1409,7 @@ public class EC2Cloud extends Cloud {
 
         instanceCountCacheTimestamp = now;
         cachedTotalSlaves = estimatedTotalSlaves;
-        cachedTemplateSlaves.put(templateKey, estimatedAmiSlaves);
+        cachedTemplateSlaves.put(templateKey, new CachedCount(estimatedAmiSlaves, now));
 
         int availableTotalSlaves = instanceCap - estimatedTotalSlaves - countInFlight(null);
         int availableAmiSlaves = template.getInstanceCap() - estimatedAmiSlaves - countInFlight(templateKey);
