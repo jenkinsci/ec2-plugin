@@ -1258,6 +1258,54 @@ class EC2RetentionStrategyTest {
         assertThat("The grace period expired early", graceTimeoutCalled.get(), equalTo(false));
     }
 
+    @Issue("1967")
+    @Test
+    void testProvisionedAtBeforeTimeout() throws Exception {
+        final Instant checkTime = Instant.now();
+        final int LAUNCH_TIMEOUT_SECONDS = 60;
+
+        // One second before the timeout
+        final Instant provisionedAt = checkTime.minus(Duration.ofSeconds(LAUNCH_TIMEOUT_SECONDS - 1));
+
+        new EC2RetentionStrategy("30", Clock.fixed(checkTime.plusSeconds(1), zoneId), checkTime.toEpochMilli())
+                .check(computerWithUpTime(
+                        5,
+                        0,
+                        true,
+                        true,
+                        0L,
+                        provisionedAt.toEpochMilli(),
+                        LAUNCH_TIMEOUT_SECONDS,
+                        null));
+
+        assertThat("Launch timeout is checked using the provision time, which is below the timeout",
+                   launchTimeoutCalled.get(), equalTo(false));
+    }
+
+    @Issue("1967")
+    @Test
+    void testProvisionedAtAfterTimeout() throws Exception {
+        final Instant checkTime = Instant.now();
+        final int LAUNCH_TIMEOUT_SECONDS = 60;
+
+        // One second after the timeout
+        final Instant provisionedAt = checkTime.minus(Duration.ofSeconds(LAUNCH_TIMEOUT_SECONDS + 1));
+
+        new EC2RetentionStrategy("30", Clock.fixed(checkTime.plusSeconds(1), zoneId), checkTime.toEpochMilli())
+                .check(computerWithUpTime(
+                        5,
+                        0,
+                        true,
+                        true,
+                        0L,
+                        provisionedAt.toEpochMilli(),
+                        LAUNCH_TIMEOUT_SECONDS,
+                        null));
+
+        assertThat("Launch timeout is checked using the provision time, which is above the timeout",
+                   launchTimeoutCalled.get(), equalTo(true));
+    }
+
     /**
      * A node reloaded from disk loses its transient timestamps, but {@code EC2Computer} falls back to
      * {@code Computer#getConnectTime()} for an agent whose channel is already up. Such an agent must
