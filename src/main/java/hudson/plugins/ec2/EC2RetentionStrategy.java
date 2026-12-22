@@ -270,10 +270,16 @@ public class EC2RetentionStrategy extends RetentionStrategy<EC2Computer> impleme
                         return CHECK_INTERVAL_MINUTES;
                     }
                     long launchTimeout = node.getLaunchTimeoutInMillis();
-                    if (launchTimeout > 0 && uptime > launchTimeout) {
+
+                    long provisionedAt = computer.getProvisionRequestedAtMillis();
+                    if (provisionedAt == 0) {
+                        provisionedAt = launchedAt.toEpochMilli();
+                    }
+                    long sinceLaunchAttempt = this.clock.millis() - provisionedAt;
+                    if (launchTimeout > 0 && sinceLaunchAttempt > launchTimeout) {
                         // Computer is offline and startup time has expired
                         LOGGER.info("Startup timeout of " + computer.getName() + " after "
-                                + uptime + " milliseconds (timeout: "
+                                + sinceLaunchAttempt + " milliseconds (timeout: "
                                 + launchTimeout + " milliseconds), instance status: " + state.toString());
                         try {
                             Queue.withLock(node::launchTimeout);
