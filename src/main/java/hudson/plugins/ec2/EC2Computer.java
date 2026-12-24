@@ -108,7 +108,7 @@ public class EC2Computer extends SlaveComputer {
     public SlaveTemplate getSlaveTemplate() {
         EC2AbstractSlave node = getNode();
         if (node != null) {
-            return node.getCloud().getTemplate(node.templateDescription);
+            return node.getCloud().getTemplateByDescription(node.templateDescription);
         }
         return null;
     }

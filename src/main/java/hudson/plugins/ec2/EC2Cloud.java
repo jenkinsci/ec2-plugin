@@ -51,6 +51,7 @@ import hudson.plugins.ec2.util.KeyPair;
 import hudson.security.ACL;
 import hudson.slaves.Cloud;
 import hudson.slaves.NodeProvisioner.PlannedNode;
+import hudson.util.FormApply;
 import hudson.util.FormValidation;
 import hudson.util.HttpResponses;
 import hudson.util.ListBoxModel;
@@ -71,8 +72,10 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
@@ -98,7 +101,9 @@ import java.util.logging.SimpleFormatter;
 import java.util.regex.Pattern;
 import jenkins.model.Jenkins;
 import jenkins.model.JenkinsLocationConfiguration;
+import jenkins.security.stapler.StaplerNotDispatchable;
 import jenkins.util.Timer;
+import net.sf.json.JSONObject;
 import org.jenkinsci.Symbol;
 import org.kohsuke.accmod.Restricted;
 import org.kohsuke.accmod.restrictions.NoExternalUse;
@@ -326,7 +331,9 @@ public class EC2Cloud extends Cloud {
      */
     private final int instanceCap;
 
-    private List<? extends SlaveTemplate> templates;
+    private static final Object TEMPLATES_LOCK = new Object();
+
+    private volatile List<? extends SlaveTemplate> templates;
 
     private transient KeyPair usableKeyPair;
 
@@ -761,29 +768,167 @@ public class EC2Cloud extends Cloud {
         this.altEC2Endpoint = altEC2Endpoint;
     }
 
+    /**
+     * Adds a template at the end of the list of templates.
+     *
+     * <p>The template may be renamed, where {@link #updateTemplate} refuses the name instead: a template without a
+     * name gets one made from its description or AMI ID, characters that are not allowed in a name are replaced
+     * with {@code -}, and a name that another template already has gets a suffix such as {@code -2}. Read the name
+     * back with {@link SlaveTemplate#getName()} after adding the template.
+     *
+     * @param newTemplate the template
+     * @throws Exception if another template has the description of the template
+     */
     public void addTemplate(SlaveTemplate newTemplate) throws Exception {
         String newTemplateDescription = newTemplate.description;
-        if (getTemplate(newTemplateDescription) != null) {
-            throw new Exception(
-                    String.format("A SlaveTemplate with description %s already exists", newTemplateDescription));
+        synchronized (TEMPLATES_LOCK) {
+            if (getTemplateByDescription(newTemplateDescription) != null) {
+                throw new Exception(
+                        String.format("A SlaveTemplate with description %s already exists", newTemplateDescription));
+            }
+            List<SlaveTemplate> templatesHolder = new ArrayList<>(templates);
+            templatesHolder.add(newTemplate);
+            TemplateNames.assign(templatesHolder);
+            newTemplate.parent = this;
+            templates = templatesHolder;
         }
-        List<SlaveTemplate> templatesHolder = new ArrayList<>(templates);
-        templatesHolder.add(newTemplate);
-        templates = templatesHolder;
     }
 
     public void updateTemplate(SlaveTemplate newTemplate, String oldTemplateDescription) throws Exception {
-        Optional<? extends SlaveTemplate> optionalOldTemplate = templates.stream()
-                .filter(template -> Objects.equals(template.description, oldTemplateDescription))
-                .findFirst();
-        if (optionalOldTemplate.isEmpty()) {
-            throw new Exception(
-                    String.format("A SlaveTemplate with description %s does not exist", oldTemplateDescription));
+        synchronized (TEMPLATES_LOCK) {
+            Optional<? extends SlaveTemplate> optionalOldTemplate = templates.stream()
+                    .filter(template -> Objects.equals(template.description, oldTemplateDescription))
+                    .findFirst();
+            if (optionalOldTemplate.isEmpty()) {
+                throw new Exception(
+                        String.format("A SlaveTemplate with description %s does not exist", oldTemplateDescription));
+            }
+            SlaveTemplate oldTemplate = optionalOldTemplate.get();
+            newTemplate.setName(
+                    newTemplate.getName() == null
+                            ? oldTemplate.getName()
+                            : checkTemplateName(newTemplate.getName(), oldTemplate));
+            int oldTemplateIndex = templates.indexOf(oldTemplate);
+            List<SlaveTemplate> templatesHolder = new ArrayList<>(templates);
+            templatesHolder.set(oldTemplateIndex, newTemplate);
+            newTemplate.parent = this;
+            templates = templatesHolder;
         }
-        int oldTemplateIndex = templates.indexOf(optionalOldTemplate.get());
-        List<SlaveTemplate> templatesHolder = new ArrayList<>(templates);
-        templatesHolder.set(oldTemplateIndex, newTemplate);
-        templates = templatesHolder;
+    }
+
+    /**
+     * Checks the name of a template that is added or renamed.
+     *
+     * @param name the name
+     * @param template the template that is renamed, or {@code null} for a template that is added
+     * @return the name, trimmed
+     * @throws Failure if the name is not a good name, or another template has it
+     */
+    @NonNull
+    String checkTemplateName(@CheckForNull String name, @CheckForNull SlaveTemplate template) throws Failure {
+        String trimmed = Util.fixNull(name).trim();
+        Jenkins.checkGoodName(trimmed);
+        SlaveTemplate other = getTemplateByName(trimmed);
+        if (other != null && other != template) {
+            throw new Failure(Messages.EC2Cloud_TemplateNameNotUnique(trimmed));
+        }
+        return trimmed;
+    }
+
+    /**
+     * Refuses a description that another template has, as agents find their template by its description.
+     *
+     * @param template the template that is changed, or {@code null} for a template that is added
+     */
+    private void checkTemplateDescription(@NonNull SlaveTemplate newTemplate, @CheckForNull SlaveTemplate template)
+            throws Descriptor.FormException {
+        String description = newTemplate.getDescription();
+        if (description == null || (template != null && description.equals(template.getDescription()))) {
+            return;
+        }
+        SlaveTemplate other = getTemplateByDescription(description);
+        if (other != null && other != template) {
+            throw new Descriptor.FormException(
+                    Messages.EC2Cloud_TemplateDescriptionNotUnique(description), "description");
+        }
+    }
+
+    /**
+     * @return the description, or the description followed by -2, -3 and so on, that no template has
+     */
+    @NonNull
+    String unusedDescription(@NonNull String description) {
+        String candidate = description;
+        for (int i = 2; getTemplateByDescription(candidate) != null; i++) {
+            candidate = description + "-" + i;
+        }
+        return candidate;
+    }
+
+    /**
+     * Adds a template, with a name and a description no other template has.
+     */
+    void addNamedTemplate(@NonNull SlaveTemplate template) throws Descriptor.FormException {
+        synchronized (TEMPLATES_LOCK) {
+            try {
+                template.setName(checkTemplateName(template.getName(), null));
+            } catch (Failure e) {
+                throw new Descriptor.FormException(e.getMessage(), "name");
+            }
+            checkTemplateDescription(template, null);
+            List<SlaveTemplate> templatesHolder = new ArrayList<>(templates);
+            templatesHolder.add(template);
+            template.parent = this;
+            templates = templatesHolder;
+        }
+    }
+
+    /**
+     * Replaces a template with its new settings, in the same place in the list.
+     *
+     * @throws Descriptor.FormException if the template was removed meanwhile, or its new name is another template's
+     */
+    void replaceTemplate(@NonNull SlaveTemplate template, @NonNull SlaveTemplate newTemplate)
+            throws Descriptor.FormException {
+        synchronized (TEMPLATES_LOCK) {
+            int index = templates.indexOf(template);
+            if (index < 0) {
+                throw new Descriptor.FormException(Messages.EC2Cloud_TemplateChangedMeanwhile(), "name");
+            }
+            try {
+                newTemplate.setName(checkTemplateName(newTemplate.getName(), template));
+            } catch (Failure e) {
+                throw new Descriptor.FormException(e.getMessage(), "name");
+            }
+            checkTemplateDescription(newTemplate, template);
+            List<SlaveTemplate> templatesHolder = new ArrayList<>(templates);
+            templatesHolder.set(index, newTemplate);
+            newTemplate.parent = this;
+            templates = templatesHolder;
+        }
+    }
+
+    void removeTemplate(@NonNull SlaveTemplate template) {
+        synchronized (TEMPLATES_LOCK) {
+            List<SlaveTemplate> templatesHolder = new ArrayList<>(templates);
+            templatesHolder.remove(template);
+            templates = templatesHolder;
+        }
+    }
+
+    /**
+     * Puts the templates in the order of the names given. Templates not named, such as ones added since the list
+     * was shown, keep their order after the others.
+     */
+    void reorderTemplates(@NonNull List<String> names) {
+        synchronized (TEMPLATES_LOCK) {
+            List<SlaveTemplate> templatesHolder = new ArrayList<>(templates);
+            templatesHolder.sort(Comparator.comparingInt(t -> {
+                int index = names.indexOf(t.getName());
+                return index < 0 ? names.size() : index;
+            }));
+            templates = templatesHolder;
+        }
     }
 
     private void migratePrivateSshKeyToCredential(String privateKey) {
@@ -846,6 +991,7 @@ public class EC2Cloud extends Cloud {
             this.hotSpareConfigsByLabel = new ArrayList<>();
         }
 
+        TemplateNames.assign(templates);
         for (SlaveTemplate t : templates) {
             t.parent = this;
         }
@@ -960,14 +1106,141 @@ public class EC2Cloud extends Cloud {
         return Collections.unmodifiableList(templates);
     }
 
+    /**
+     * @param template the description of a template
+     * @return the first template with the description
+     * @see #getTemplateByName(String)
+     */
     @CheckForNull
+    @StaplerNotDispatchable
     public SlaveTemplate getTemplate(String template) {
+        return getTemplateByDescription(template);
+    }
+
+    /**
+     * Serves the pages of the templates by their names, at {@code template/<name>/}.
+     */
+    @Override
+    public Object getDynamic(String token, StaplerRequest2 req, StaplerResponse2 rsp) {
+        if ("template".equals(token)) {
+            return new TemplatesByName(this);
+        }
+        return super.getDynamic(token, req, rsp);
+    }
+
+    /**
+     * The templates of a cloud, by their names.
+     */
+    @Restricted(NoExternalUse.class)
+    public static final class TemplatesByName {
+        private final EC2Cloud cloud;
+
+        TemplatesByName(EC2Cloud cloud) {
+            this.cloud = cloud;
+        }
+
+        public SlaveTemplate getDynamic(String name, StaplerRequest2 req, StaplerResponse2 rsp) {
+            return cloud.getTemplateByName(name);
+        }
+    }
+
+    @CheckForNull
+    @StaplerNotDispatchable
+    public SlaveTemplate getTemplateByName(String name) {
         for (SlaveTemplate t : templates) {
-            if (t.description.equals(template)) {
+            if (Objects.equals(t.getName(), name)) {
                 return t;
             }
         }
         return null;
+    }
+
+    /**
+     * @return the first template with the description, as agents know their template by its description
+     */
+    @CheckForNull
+    @StaplerNotDispatchable
+    public SlaveTemplate getTemplateByDescription(String description) {
+        for (SlaveTemplate t : templates) {
+            if (t.description != null && t.description.equals(description)) {
+                return t;
+            }
+        }
+        return null;
+    }
+
+    public Descriptor<SlaveTemplate> getTemplateDescriptor() {
+        return Jenkins.get().getDescriptorOrDie(SlaveTemplate.class);
+    }
+
+    /**
+     * Adds a template from the dialog of the list of templates: a copy of the template chosen, or else a template
+     * made with the form of a new template.
+     */
+    @POST
+    public void doCreateTemplate(
+            StaplerRequest2 req, StaplerResponse2 rsp, @QueryParameter String name, @QueryParameter String from)
+            throws IOException, ServletException {
+        Jenkins j = Jenkins.get();
+        j.checkPermission(Jenkins.ADMINISTER);
+        String checkedName = checkTemplateName(name, null);
+        if (Util.fixEmpty(from) == null) {
+            JSONObject instance = new JSONObject();
+            instance.put("name", checkedName);
+            instance.put("description", unusedDescription(checkedName));
+            req.setAttribute("instance", instance);
+            req.getView(this, "_newTemplate.jelly").forward(req, rsp);
+            return;
+        }
+        SlaveTemplate source = getTemplateByName(from);
+        if (source == null) {
+            throw new Failure(Messages.EC2Cloud_NoSuchTemplate(from));
+        }
+        SlaveTemplate copy = (SlaveTemplate) Jenkins.XSTREAM2.fromXML(Jenkins.XSTREAM2.toXML(source));
+        copy.setName(checkedName);
+        copy.description = unusedDescription(checkedName);
+        req.setAttribute("instance", copy);
+        req.getView(this, "_newTemplate.jelly").forward(req, rsp);
+    }
+
+    @POST
+    public HttpResponse doSubmitNewTemplate(StaplerRequest2 req)
+            throws IOException, ServletException, Descriptor.FormException {
+        Jenkins j = Jenkins.get();
+        j.checkPermission(Jenkins.ADMINISTER);
+        SlaveTemplate template = getTemplateDescriptor().newInstance(req, req.getSubmittedForm());
+        addNamedTemplate(template);
+        j.save();
+        return FormApply.success("templates");
+    }
+
+    /**
+     * Puts the templates in the order the list of templates sends, after templates were moved there. The order
+     * matters, as the first template that matches a label is used, unless the cloud rotates templates.
+     */
+    @POST
+    public HttpResponse doReorderTemplates(StaplerRequest2 req) throws IOException {
+        Jenkins j = Jenkins.get();
+        j.checkPermission(Jenkins.ADMINISTER);
+        String[] names = req.getParameterValues("template");
+        if (names != null) {
+            reorderTemplates(Arrays.asList(names));
+            j.save();
+        }
+        return HttpResponses.redirectTo("templates");
+    }
+
+    @Override
+    public Cloud reconfigure(@NonNull StaplerRequest2 req, JSONObject form) throws Descriptor.FormException {
+        EC2Cloud cloud = (EC2Cloud) super.reconfigure(req, form);
+        List<SlaveTemplate> copies = new ArrayList<>();
+        for (SlaveTemplate t : templates) {
+            SlaveTemplate copy = (SlaveTemplate) Jenkins.XSTREAM2.fromXML(Jenkins.XSTREAM2.toXML(t));
+            copy.parent = cloud;
+            copies.add(copy);
+        }
+        cloud.templates = copies;
+        return cloud;
     }
 
     /**
@@ -1040,14 +1313,17 @@ public class EC2Cloud extends Cloud {
     }
 
     @RequirePOST
-    public HttpResponse doProvision(@QueryParameter String template) throws ServletException, IOException {
+    public HttpResponse doProvision(@QueryParameter String template, @QueryParameter String templateName)
+            throws ServletException, IOException {
         checkPermission(PROVISION);
-        if (template == null) {
+        if (template == null && templateName == null) {
             throw HttpResponses.error(HttpServletResponse.SC_BAD_REQUEST, "The 'template' query parameter is missing");
         }
-        SlaveTemplate t = getTemplate(template);
+        SlaveTemplate t = templateName != null ? getTemplateByName(templateName) : getTemplate(template);
         if (t == null) {
-            throw HttpResponses.error(HttpServletResponse.SC_BAD_REQUEST, "No such template: " + template);
+            throw HttpResponses.error(
+                    HttpServletResponse.SC_BAD_REQUEST,
+                    "No such template: " + (templateName != null ? templateName : template));
         }
 
         final Jenkins jenkinsInstance = Jenkins.get();
@@ -1916,7 +2192,7 @@ public class EC2Cloud extends Cloud {
      *     no longer be resolved.
      */
     private SlaveTemplate templateOf(EC2AbstractSlave slave, SlaveTemplate fallback) {
-        SlaveTemplate actual = getTemplate(slave.templateDescription);
+        SlaveTemplate actual = getTemplateByDescription(slave.templateDescription);
         return actual == null ? fallback : actual;
     }
 

@@ -1,0 +1,9 @@
+<?jelly escape-by-default='true'?>
+<j:jelly xmlns:j="jelly:core" xmlns:st="jelly:stapler" xmlns:l="/lib/layout" xmlns:t="/lib/hudson">
+  <l:header />
+  <l:side-panel sticky="true">
+    <l:tasks>
+      <t:actions />
+    </l:tasks>
+  </l:side-panel>
+</j:jelly>

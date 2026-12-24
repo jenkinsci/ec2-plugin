@@ -80,8 +80,16 @@ out the endpoint details for your cluster.
 
 ![](docs/images/cloud.png)
 
-Next, configure AMIs that you want to launch. For this, you need to find
-the AMI IDs for the OS of your choice.
+Next, add templates for the AMIs that you want to launch. Save the cloud, open
+its page and go to its Templates tab, which lists the cloud's templates. Use
+"Add a template" there to add one, either blank or as a copy of another
+template, and open a template to change it on its own page. Each template has
+a name, unique within the cloud, that is part of the address of its page. The
+order of the templates matters: the first template whose labels match a build
+is used, unless the cloud rotates templates. Drag templates in the list to
+change their order.
+
+For each template you need to find the AMI ID for the OS of your choice.
 [Packer](https://packer.io/) is a good tool for doing
 that. Jenkins can work with any Unix AMIs. If using an Ubuntu EC2 or UEC
 AMI you need to fill out the `rootCommandPrefix` and
@@ -104,11 +112,32 @@ accounts).
 
 ![](docs/images/ami.png)
 
-Configure several AMIs if you need different OS images.
+Add several templates if you need different OS images.
 
 With this setting, your Jenkins will automatically start instances when
 the load goes up, and the instances will be terminated (or stopped - see
 below) automatically if it's idle for more than 30 mins.
+
+When you configure the cloud with [configuration as
+code](https://plugins.jenkins.io/configuration-as-code/), set `name` on each
+template:
+
+```yaml
+jenkins:
+  clouds:
+    - amazonEC2:
+        name: "ec2"
+        templates:
+          - name: "linux-builder"
+            description: "Linux build"
+            ami: "ami-1111"
+            labelString: "linux"
+```
+
+A template without `name` gets a name made from its description, or else its
+AMI ID, with a suffix such as `-2` when another template already has that
+name. Reordering or adding templates in the YAML can then change the
+name, and with it the address of the template's page.
 
 By default, instances are terminated when the idle timeout period
 expires. You can change this by specifying the Stop/Disconnect on Idle

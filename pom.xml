@@ -75,8 +75,8 @@ THE SOFTWARE.
   <properties>
     <changelist>999999-SNAPSHOT</changelist>
     <!-- https://www.jenkins.io/doc/developer/plugin-development/choosing-jenkins-baseline/ -->
-    <jenkins.baseline>2.479</jenkins.baseline>
-    <jenkins.version>${jenkins.baseline}.3</jenkins.version>
+    <jenkins.baseline>2.555</jenkins.baseline>
+    <jenkins.version>2.597-rc39196.0119f235056f</jenkins.version>
     <gitHubRepo>jenkinsci/${project.artifactId}-plugin</gitHubRepo>
     <hpi.bundledArtifacts>asn-one,mbassador,smbj</hpi.bundledArtifacts>
     <hpi.strictBundledArtifacts>true</hpi.strictBundledArtifacts>
@@ -91,15 +91,14 @@ THE SOFTWARE.
       <dependency>
         <groupId>io.jenkins.tools.bom</groupId>
         <artifactId>bom-${jenkins.baseline}.x</artifactId>
-        <version>5054.v620b_5d2b_d5e6</version>
+        <version>7401.vf0f166b_7fd69</version>
         <type>pom</type>
         <scope>import</scope>
       </dependency>
       <!--
         Override the aws-java-sdk2 plugin (which bundles the AWS SDK v2) to a release providing
         AWS SDK >= 2.42.33. That version adds CpuOptionsRequest#nestedVirtualization, required to
-        launch instances with nested virtualization enabled. This release still targets Jenkins
-        core 2.479.1, so the plugin baseline does not need to change. These direct entries take
+        launch instances with nested virtualization enabled. These direct entries take
         precedence over the version managed by the imported bom and can be dropped once the Jenkins
         BOM baseline ships this aws-java-sdk2 version.
       -->
@@ -155,6 +154,12 @@ THE SOFTWARE.
     <dependency>
       <groupId>org.jenkins-ci.plugins</groupId>
       <artifactId>aws-credentials</artifactId>
+      <exclusions>
+        <exclusion>
+          <groupId>com.sun.xml.bind</groupId>
+          <artifactId>jaxb-impl</artifactId>
+        </exclusion>
+      </exclusions>
     </dependency>
     <dependency>
       <groupId>org.jenkins-ci.plugins</groupId>
