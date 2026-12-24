@@ -43,10 +43,13 @@ import hudson.plugins.ec2.util.KeyPair;
 import hudson.plugins.ec2.util.MinimumInstanceChecker;
 import hudson.plugins.ec2.util.MinimumNumberOfInstancesTimeRangeConfig;
 import hudson.security.Permission;
+import hudson.slaves.Cloud;
 import hudson.slaves.NodeProperty;
 import hudson.slaves.NodePropertyDescriptor;
 import hudson.util.DescribableList;
+import hudson.util.FormApply;
 import hudson.util.FormValidation;
+import hudson.util.HttpResponses;
 import hudson.util.ListBoxModel;
 import hudson.util.Secret;
 import jakarta.servlet.ServletException;
@@ -86,8 +89,10 @@ import org.kohsuke.accmod.restrictions.NoExternalUse;
 import org.kohsuke.stapler.AncestorInPath;
 import org.kohsuke.stapler.DataBoundConstructor;
 import org.kohsuke.stapler.DataBoundSetter;
+import org.kohsuke.stapler.HttpResponse;
 import org.kohsuke.stapler.QueryParameter;
 import org.kohsuke.stapler.Stapler;
+import org.kohsuke.stapler.StaplerRequest2;
 import org.kohsuke.stapler.interceptor.RequirePOST;
 import org.kohsuke.stapler.verb.POST;
 import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
@@ -225,7 +230,7 @@ public class SlaveTemplate implements Describable<SlaveTemplate> {
 
     public String ami;
 
-    public final String description;
+    public String description;
 
     private String name;
 
@@ -2222,6 +2227,31 @@ public class SlaveTemplate implements Describable<SlaveTemplate> {
         this.name = Util.fixEmptyAndTrim(name);
     }
 
+    @NonNull
+    public String getUrl() {
+        return "template/" + Util.rawEncode(Util.fixNull(name)) + "/";
+    }
+
+    @POST
+    public HttpResponse doConfigSubmit(StaplerRequest2 req, @AncestorInPath EC2Cloud cloud)
+            throws IOException, ServletException, FormException {
+        Jenkins j = Jenkins.get();
+        j.checkPermission(Jenkins.ADMINISTER);
+        SlaveTemplate newTemplate = getDescriptor().newInstance(req, req.getSubmittedForm());
+        cloud.replaceTemplate(this, newTemplate);
+        j.save();
+        return FormApply.success("../../templates");
+    }
+
+    @POST
+    public HttpResponse doDoDelete(@AncestorInPath EC2Cloud cloud) throws IOException {
+        Jenkins j = Jenkins.get();
+        j.checkPermission(Jenkins.ADMINISTER);
+        cloud.removeTemplate(this);
+        j.save();
+        return HttpResponses.redirectTo("../../templates");
+    }
+
     public String getType() {
         return type;
     }
@@ -3996,6 +4026,29 @@ public class SlaveTemplate implements Describable<SlaveTemplate> {
             return null;
         }
 
+        /**
+         * Checks a template's name on its page or on the page of a new template, which send the name of the cloud,
+         * and the template's name before it is renamed.
+         */
+        @Restricted(NoExternalUse.class)
+        @POST
+        public FormValidation doCheckName(
+                @QueryParameter String value, @QueryParameter String cloudName, @QueryParameter String originalName) {
+            if (!Jenkins.get().hasPermission(Jenkins.ADMINISTER)) {
+                return FormValidation.ok();
+            }
+            try {
+                Jenkins.checkGoodName(Util.fixNull(value).trim());
+                Cloud cloud = Jenkins.get().getCloud(Util.fixNull(cloudName));
+                if (cloud instanceof EC2Cloud ec2Cloud) {
+                    ec2Cloud.checkTemplateName(value, ec2Cloud.getTemplateByName(originalName));
+                }
+                return FormValidation.ok();
+            } catch (Failure e) {
+                return FormValidation.error(e.getMessage());
+            }
+        }
+
         @Restricted(NoExternalUse.class)
         @POST
         public FormValidation doCheckDescription(@QueryParameter String value) {
@@ -4407,7 +4460,7 @@ public class SlaveTemplate implements Describable<SlaveTemplate> {
         }
 
         public String getDefaultEbsEncryptRootVolume() {
-            return EbsEncryptRootVolume.DEFAULT.getDisplayText();
+            return EbsEncryptRootVolume.DEFAULT.name();
         }
 
         @POST

@@ -5,7 +5,6 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasItems;
-import static org.hamcrest.Matchers.lessThan;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -216,21 +215,16 @@ class HotSpareConfigByLabelTest {
     }
 
     /**
-     * The rules are configured above the AMIs they draw on, and the label is a text field wired to
-     * the completion endpoint rather than a drop-down.
+     * The label is a text field wired to the completion endpoint rather than a drop-down.
      */
     @Test
-    void testTheFormPutsTheRulesBeforeTheAmisAndTypesTheLabel() throws Exception {
+    void testTheFormTypesTheLabel() throws Exception {
         EC2Cloud cloud = cloud(new HotSpareConfigByLabel(LABEL), template("30", 0));
         r.jenkins.clouds.add(cloud);
 
         HtmlPage page = r.createWebClient().goTo(cloud.getUrl() + "configure");
         String html = page.getWebResponse().getContentAsString();
 
-        assertThat(
-                "the hot spare rules should come before the list of AMIs",
-                html.indexOf("Hot spares by label"),
-                lessThan(html.indexOf("List of AMIs to be launched as agents")));
         assertThat(html, containsString("autoCompleteLabel"));
         assertThat(
                 "the label should be typed, so it is an input rather than a select",

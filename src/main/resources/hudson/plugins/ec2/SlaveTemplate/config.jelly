@@ -22,109 +22,151 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 -->
 <?jelly escape-by-default='true'?>
-<j:jelly xmlns:j="jelly:core" xmlns:st="jelly:stapler" xmlns:d="jelly:define" xmlns:l="/lib/layout" xmlns:t="/lib/hudson" xmlns:f="/lib/form" xmlns:ec="/lib/ec2">
-  <ec:blockWrapper>
+<j:jelly xmlns:j="jelly:core" xmlns:st="jelly:stapler" xmlns:f="/lib/form">
 
-  <f:entry title="${%Description}" field="description">
+  <f:entry title="${%Name}" field="name">
     <f:textbox />
   </f:entry>
 
-  <f:entry title="${%AMI ID}" field="ami">
-    <f:textbox />
-  </f:entry>
-
-  <!-- FIXME: Ideally this would include owners and filters, but
-       validateButton only marshals simple types and can't handle the
-       filters repeatableProperty.
-  -->
-  <f:validateButton title="${%Check AMI}" progress="${%Checking...}" method="validateAmi" with="useInstanceProfileForCredentials,credentialsId,region,altEC2Endpoint,ami,roleArn,roleSessionName" />
-
-  <f:entry title="${%AMI Owners}" field="amiOwners">
-    <f:textbox />
-  </f:entry>
-
-  <f:entry title="${%AMI Users}" field="amiUsers">
-    <f:textbox />
-  </f:entry>
-
-  <f:entry title="${%AMI Filters}" help="/descriptor/hudson.plugins.ec2.SlaveTemplate/help/amiFilters">
-    <f:repeatableProperty field="amiFilters">
-      <f:block>
-        <div align="right">
-          <f:repeatableDeleteButton />
-        </div>
-      </f:block>
-    </f:repeatableProperty>
-  </f:entry>
-
-  <f:entry title="${%Instance Type}" field="type">
-    <f:select />
-  </f:entry>
-
-  <f:entry title="${%EBS Optimized}" field="ebsOptimized">
-    <f:checkbox />
-  </f:entry>
-
-  <f:entry title="${%Monitoring}" field="monitoring">
-    <f:checkbox />
-  </f:entry>
-
-  <f:entry title="${%T2 Unlimited}" field="t2Unlimited">
-    <f:checkbox />
-  </f:entry>
-
-  <f:entry title="${%Availability Zone}" field="zone">
-    <!-- this is preferred but there is a problem with making it work FRU 22 Feb 12
-         See: https://groups.google.com/group/jenkinsci-dev/t/af37fa7fe2769b0c -->
-    <!-- <f:select/>-->
-    <f:textbox/>
-  </f:entry>
-
-  <f:optionalProperty title="${%Spot configuration}" field="spotConfig"/>
-
-  <f:entry title="${%Security group names}" field="securityGroups">
-    <f:textbox/>
-  </f:entry>
-
-  <f:entry title="${%Remote FS root}" field="remoteFS">
-    <f:textbox />
-  </f:entry>
-
-  <f:entry title="${%Remote user}" field="remoteAdmin">
-    <f:textbox />
-  </f:entry>
-
-  <f:dropdownDescriptorSelector title="${%AMI Type}" field="amiType" descriptors="${descriptor.getAMITypeDescriptors()}" />
-
-  <f:entry title="${%Labels}" field="labelString">
-    <f:textbox />
-  </f:entry>
-
-  <f:slave-mode name="mode" node="${instance}" />
-
-  <f:entry title="${%Idle termination time}" field="idleTerminationMinutes">
-    <f:textbox default="30" />
-  </f:entry>
-
-    <f:entry title="${%Terminate idle agents during shutdown}" field="terminateIdleDuringShutdown">
-      <f:checkbox />
-    </f:entry>
-
-  <f:entry title="${%Init script}" field="initScript">
-    <f:textarea />
-  </f:entry>
-
-  <f:advanced>
-
-    <f:entry title="${%Override temporary dir location}" field="tmpDir">
+  <f:section title="${%General}" icon="symbol-details">
+    <f:entry title="${%Description}" field="description">
       <f:textbox />
     </f:entry>
 
-    <f:entry title="${%User Data}" field="userData">
-      <f:textarea />
+    <f:entry title="${%Labels}" field="labelString">
+      <f:textbox />
     </f:entry>
 
+    <f:slave-mode name="mode" node="${instance}" />
+
     <f:entry title="${%Number of Executors}" field="numExecutors">
+      <f:textbox />
+    </f:entry>
+  </f:section>
+
+  <f:section title="${%Image}" icon="symbol-cube">
+    <f:entry title="${%AMI ID}" field="ami">
+      <f:textbox />
+    </f:entry>
+
+    <!-- FIXME: Ideally this would include owners and filters, but
+         validateButton only marshals simple types and can't handle the
+         filters repeatableProperty.
+    -->
+    <f:validateButton title="${%Check AMI}" progress="${%Checking...}" method="validateAmi" with="useInstanceProfileForCredentials,credentialsId,region,altEC2Endpoint,ami,roleArn,roleSessionName" />
+
+    <f:entry title="${%AMI Owners}" field="amiOwners">
+      <f:textbox />
+    </f:entry>
+
+    <f:entry title="${%AMI Users}" field="amiUsers">
+      <f:textbox />
+    </f:entry>
+
+    <f:entry title="${%AMI Filters}" help="/descriptor/hudson.plugins.ec2.SlaveTemplate/help/amiFilters">
+      <f:repeatableProperty field="amiFilters">
+        <f:block>
+          <div align="right">
+            <f:repeatableDeleteButton />
+          </div>
+        </f:block>
+      </f:repeatableProperty>
+    </f:entry>
+  </f:section>
+
+  <f:section title="${%Instance}" icon="symbol-server">
+    <f:entry title="${%Instance Type}" field="type">
+      <f:select />
+    </f:entry>
+
+    <f:entry title="${%EBS Optimized}" field="ebsOptimized">
+      <f:checkbox />
+    </f:entry>
+
+    <f:entry title="${%Monitoring}" field="monitoring">
+      <f:checkbox />
+    </f:entry>
+
+    <f:entry title="${%T2 Unlimited}" field="t2Unlimited">
+      <f:checkbox />
+    </f:entry>
+
+    <f:entry title="${%Tenancy}" field="tenancy">
+      <f:enum>${it.name()}</f:enum>
+    </f:entry>
+
+    <f:entry title="${%Enclave Enabled}" field="enclaveEnabled">
+      <f:checkbox default="false"/>
+    </f:entry>
+
+    <f:entry title="${%Nested Virtualization Enabled}" field="nestedVirtualizationEnabled">
+      <f:checkbox default="false"/>
+    </f:entry>
+
+    <f:entry title="${%IAM Instance Profile}" field="iamInstanceProfile">
+      <f:textbox />
+    </f:entry>
+
+    <f:entry title="${%Tags}" description="${%EC2 Tag/Value Pairs}">
+      <f:repeatable field="tags">
+        <st:include page="config.jelly" class="${descriptor.clazz}" />
+      </f:repeatable>
+    </f:entry>
+
+    <f:optionalProperty title="${%Spot configuration}" field="spotConfig"/>
+  </f:section>
+
+  <f:section title="${%Network}" icon="symbol-link">
+    <f:entry title="${%Availability Zone}" field="zone">
+      <!-- this is preferred but there is a problem with making it work FRU 22 Feb 12
+           See: https://groups.google.com/group/jenkinsci-dev/t/af37fa7fe2769b0c -->
+      <!-- <f:select/>-->
+      <f:textbox/>
+    </f:entry>
+
+    <f:entry title="${%Subnet IDs for VPC}" field="subnetId">
+      <f:textbox />
+    </f:entry>
+
+    <f:entry title="${%Security group names}" field="securityGroups">
+      <f:textbox/>
+    </f:entry>
+
+    <f:entry title="${%Associate IP Strategy}" field="associateIPStrategy">
+      <f:select default="${descriptor.getDefaultAssociateIPStrategy()}"/>
+    </f:entry>
+  </f:section>
+
+  <f:section title="${%Storage}" icon="symbol-file-tray">
+    <f:entry title="${%Delete root device on instance termination}" field="deleteRootOnTermination">
+      <f:checkbox />
+    </f:entry>
+
+    <f:entry title="${%Use ephemeral devices}" field="useEphemeralDevices">
+      <f:checkbox />
+    </f:entry>
+
+    <f:entry title="${%Encrypt EBS root volume}" field="ebsEncryptRootVolume">
+      <f:select default="${descriptor.getDefaultEbsEncryptRootVolume()}"/>
+    </f:entry>
+
+    <f:entry title="${%Block device mapping}" field="customDeviceMapping">
+      <f:textbox />
+    </f:entry>
+  </f:section>
+
+  <f:section title="${%Connection}" icon="symbol-key">
+    <f:dropdownDescriptorSelector title="${%AMI Type}" field="amiType" descriptors="${descriptor.getAMITypeDescriptors()}" />
+
+    <f:entry title="${%Remote user}" field="remoteAdmin">
+      <f:textbox />
+    </f:entry>
+
+    <f:entry title="${%Remote FS root}" field="remoteFS">
+      <f:textbox />
+    </f:entry>
+
+    <f:entry title="${%Override temporary dir location}" field="tmpDir">
       <f:textbox />
     </f:entry>
 
@@ -136,38 +178,40 @@ THE SOFTWARE.
       <f:textbox/>
     </f:entry>
 
-    <f:entry title="${%Stop/Disconnect on Idle Timeout}" field="stopOnTerminate">
+    <f:entry title="${%Connection Strategy}" field="connectionStrategy">
+      <f:select default="${descriptor.getDefaultConnectionStrategy()}"/>
+    </f:entry>
+
+    <f:entry title="${%Connect by SSH Process}" field="connectBySSHProcess">
       <f:checkbox />
     </f:entry>
 
-    <f:entry title="${%Subnet IDs for VPC}" field="subnetId">
-       <f:textbox />
+    <f:entry title="${%Host Key Verification Strategy}" field="hostKeyVerificationStrategy">
+      <f:select default="${descriptor.defaultHostKeyVerificationStrategy}"/>
     </f:entry>
 
-    <f:entry title="${%Tags}" description="${%EC2 Tag/Value Pairs}">
-       <f:repeatable field="tags">
-          <st:include page="config.jelly" class="${descriptor.clazz}" />
-       </f:repeatable>
+    <f:entry title="${%Launch Timeout in seconds}" field="launchTimeoutStr">
+      <f:textbox />
+    </f:entry>
+  </f:section>
+
+  <f:section title="${%Initialization}" icon="symbol-power">
+    <f:entry title="${%Init script}" field="initScript">
+      <f:textarea />
+    </f:entry>
+
+    <f:entry title="${%User Data}" field="userData">
+      <f:textarea />
+    </f:entry>
+  </f:section>
+
+  <f:section title="${%Capacity}" icon="symbol-analytics">
+    <f:entry title="${%Instance Cap}" field="instanceCapStr">
+      <f:textbox />
     </f:entry>
 
     <f:entry title="${%Minimum number of instances}" field="minimumNumberOfInstances">
       <f:textbox />
-    </f:entry>
-
-    <f:entry title="${%Minimum number of spare instances}" field="minimumNumberOfSpareInstances">
-      <f:textbox />
-    </f:entry>
-
-    <f:entry title="${%Hot spare weight}" field="hotSpareWeight">
-      <f:textbox default="1" />
-    </f:entry>
-
-    <f:entry title="${%Provisioning grace period (minutes)}" field="gracePeriodMinutes">
-      <f:textbox default="0" />
-    </f:entry>
-
-    <f:entry title="${%Discard agents that never come online}" field="discardAfterGracePeriod">
-      <f:checkbox default="true" />
     </f:entry>
 
     <f:optionalBlock name="minimumNumberOfInstancesTimeRangeConfig"
@@ -187,66 +231,47 @@ THE SOFTWARE.
           <f:checkbox field="sunday" checked="${instance.minimumNumberOfInstancesTimeRangeConfig.sunday}" title="${%Sunday}"/><st:nbsp/><st:nbsp/>
       </f:entry>
     </f:optionalBlock>
-    <f:entry />
 
-    <f:entry title="${%Instance Cap}" field="instanceCapStr">
+    <f:entry title="${%Minimum number of spare instances}" field="minimumNumberOfSpareInstances">
       <f:textbox />
     </f:entry>
 
-    <f:entry title="${%IAM Instance Profile}" field="iamInstanceProfile">
-      <f:textbox />
+    <f:entry title="${%Hot spare weight}" field="hotSpareWeight">
+      <f:textbox default="1" />
+    </f:entry>
+  </f:section>
+
+  <f:section title="${%Lifecycle}" icon="symbol-hourglass">
+    <f:entry title="${%Idle termination time}" field="idleTerminationMinutes">
+      <f:textbox default="30" />
     </f:entry>
 
-    <f:entry title="${%Delete root device on instance termination}" field="deleteRootOnTermination">
+    <f:entry title="${%Terminate idle agents during shutdown}" field="terminateIdleDuringShutdown">
       <f:checkbox />
     </f:entry>
 
-    <f:entry title="${%Use ephemeral devices}" field="useEphemeralDevices">
+    <f:entry title="${%Stop/Disconnect on Idle Timeout}" field="stopOnTerminate">
       <f:checkbox />
     </f:entry>
-
-    <f:entry title="${%Encrypt EBS root volume}" field="ebsEncryptRootVolume">
-      <f:select default="${descriptor.getDefaultEbsEncryptRootVolume()}"/>
-    </f:entry>
-
-    <f:entry title="${%Block device mapping}" field="customDeviceMapping">
-      <f:textbox />
-    </f:entry>
-
-    <f:entry title="${%Launch Timeout in seconds}" field="launchTimeoutStr">
-      <f:textbox />
-    </f:entry>
-
-    <f:entry title="${%Associate IP Strategy}" field="associateIPStrategy">
-      <f:select default="${descriptor.getDefaultAssociateIPStrategy()}"/>
-    </f:entry>
-
-    <f:entry title="${%Tenancy}" field="tenancy">
-        <f:enum>${it.name()}</f:enum>
-    </f:entry>
-
-    <f:entry title="${%Connection Strategy}" field="connectionStrategy">
-      <f:select default="${descriptor.getDefaultConnectionStrategy()}"/>
-    </f:entry>
-
-    <f:entry title="${%Connect by SSH Process}" field="connectBySSHProcess">
-      <f:checkbox />
-    </f:entry>
-
-      <f:entry title="${%Host Key Verification Strategy}" field="hostKeyVerificationStrategy">
-          <f:select default="${descriptor.defaultHostKeyVerificationStrategy}"/>
-      </f:entry>
 
     <f:entry title="${%Maximum Total Uses}" field="maxTotalUses">
       <f:textbox default="-1"/>
     </f:entry>
 
+    <f:entry title="${%Provisioning grace period (minutes)}" field="gracePeriodMinutes">
+      <f:textbox default="0" />
+    </f:entry>
+
+    <f:entry title="${%Discard agents that never come online}" field="discardAfterGracePeriod">
+      <f:checkbox default="true" />
+    </f:entry>
+
     <f:entry title="${%Avoid Using Orphaned Nodes}" field="avoidUsingOrphanedNodes">
       <f:checkbox/>
     </f:entry>
+  </f:section>
 
-    <f:descriptorList title="${%Node Properties}" field="nodeProperties" descriptors="${descriptor.nodePropertyDescriptors}" />
-
+  <f:section title="${%Instance metadata}" icon="symbol-information-circle">
     <f:optionalBlock title="${%Instance Metadata Supported}" field="metadataSupported" inline="true" checked="${instance.metadataSupported == null || instance.metadataSupported}">
       <f:entry title="${%Enable Metadata HTTP Endpoint}" field="metadataEndpointEnabled" >
         <f:checkbox default="true"/>
@@ -258,22 +283,9 @@ THE SOFTWARE.
         <f:number default="1" max="64" min="1" />
       </f:entry>
     </f:optionalBlock>
+  </f:section>
 
-    <f:entry title="${%Enclave Enabled}" field="enclaveEnabled">
-      <f:checkbox default="false"/>
-    </f:entry>
-
-    <f:entry title="${%Nested Virtualization Enabled}" field="nestedVirtualizationEnabled">
-      <f:checkbox default="false"/>
-    </f:entry>
-
-  </f:advanced>
-
-  <f:entry title="">
-    <div align="right">
-      <f:repeatableDeleteButton />
-    </div>
-  </f:entry>
-
-</ec:blockWrapper>
+  <f:section title="${%Node Properties}" icon="symbol-settings">
+    <f:descriptorList field="nodeProperties" descriptors="${descriptor.nodePropertyDescriptors}" />
+  </f:section>
 </j:jelly>

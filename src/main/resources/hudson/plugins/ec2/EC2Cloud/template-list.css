@@ -1,0 +1,169 @@
+/* the templates of a cloud, like the list of clouds and the credentials */
+.ec2-templates {
+  margin-bottom: var(--section-padding);
+}
+
+.ec2-template-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.875rem;
+  padding: 0.875rem 0.75rem 0.875rem 1rem;
+
+  /* moves the template, when the templates can be reordered */
+  &:has(> .dd-handle) {
+    padding-left: 0.25rem;
+  }
+
+  /* at the top, level with the icon */
+  .dd-handle {
+    flex-shrink: 0;
+    margin-top: calc((2.25rem - 46px) / 2);
+    margin-right: -0.625rem;
+  }
+}
+
+.ec2-template-card__icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: var(--form-input-border-radius);
+  background: color-mix(in sRGB, var(--text-color-secondary) 7.5%, transparent);
+  color: var(--text-color);
+
+  svg, img {
+    width: 1.25rem !important;
+    height: 1.25rem !important;
+  }
+}
+
+.ec2-template-card__inner {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+  flex-grow: 1;
+}
+
+.ec2-template-card__title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  font-weight: var(--font-bold-weight);
+  word-break: break-all;
+}
+
+.ec2-template-card__description {
+  color: var(--text-color);
+  white-space: pre-line;
+}
+
+.ec2-template-card__details {
+  display: flex;
+  flex-wrap: wrap;
+  font-size: var(--font-size-xs);
+  color: var(--text-color-secondary);
+
+  span:not(:last-of-type)::after {
+    content: "·";
+    margin: 0 0.75ch;
+  }
+}
+
+.ec2-template-card__labels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin-top: 0.25rem;
+
+  &:empty {
+    display: none;
+  }
+}
+
+.ec2-template-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.125rem 0.625rem;
+  border-radius: 999px;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-bold-weight);
+  line-height: 1.5;
+  color: var(--text-color);
+  background: color-mix(in sRGB, var(--accent-color) 12%, transparent);
+  border: var(--jenkins-border-width) solid color-mix(in sRGB, var(--accent-color) 25%, transparent);
+  text-decoration: none;
+
+  &:hover {
+    background: color-mix(in sRGB, var(--accent-color) 20%, transparent);
+  }
+}
+
+.ec2-template-chip--muted {
+  font-weight: normal;
+  color: var(--text-color-secondary);
+  background: transparent;
+  border-style: dashed;
+  border-color: var(--card-border-color);
+
+  &:hover {
+    background: transparent;
+  }
+}
+
+.ec2-template-card__controls {
+  display: flex;
+  align-items: center;
+  gap: var(--jenkins-border-width);
+  margin-left: auto;
+  /* at the top, level with the handle and the icon */
+  align-self: flex-start;
+
+  .jenkins-button {
+    padding: 0;
+    aspect-ratio: 1;
+  }
+}
+
+/* the operating system before the name, in place of the icon's own column on narrow screens */
+.ec2-template-card__os {
+  display: none;
+}
+
+@media (max-width: 700px) {
+  .ec2-template-card {
+    gap: 0.625rem;
+  }
+
+  .ec2-template-card__icon {
+    display: none;
+  }
+
+  .ec2-template-card__os {
+    display: inline-flex;
+    margin-right: -0.25rem;
+
+    svg {
+      width: 1rem;
+      height: 1rem;
+    }
+  }
+
+  /* in the top corner, so that only the title makes room for them */
+  .ec2-template-card {
+    position: relative;
+  }
+
+  .ec2-template-card__title {
+    padding-right: 4.5rem;
+  }
+
+  .ec2-template-card__controls {
+    position: absolute;
+    top: 0.5rem;
+    right: 0.5rem;
+  }
+}

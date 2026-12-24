@@ -35,6 +35,7 @@ import com.google.common.annotations.VisibleForTesting;
 import edu.umd.cs.findbugs.annotations.CheckForNull;
 import edu.umd.cs.findbugs.annotations.NonNull;
 import hudson.Extension;
+import hudson.Functions;
 import hudson.ProxyConfiguration;
 import hudson.Util;
 import hudson.model.Computer;
@@ -51,6 +52,7 @@ import hudson.plugins.ec2.util.KeyPair;
 import hudson.security.ACL;
 import hudson.slaves.Cloud;
 import hudson.slaves.NodeProvisioner.PlannedNode;
+import hudson.util.FormApply;
 import hudson.util.FormValidation;
 import hudson.util.HttpResponses;
 import hudson.util.ListBoxModel;
@@ -71,8 +73,10 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
@@ -99,6 +103,7 @@ import java.util.regex.Pattern;
 import jenkins.model.Jenkins;
 import jenkins.model.JenkinsLocationConfiguration;
 import jenkins.util.Timer;
+import net.sf.json.JSONObject;
 import org.jenkinsci.Symbol;
 import org.kohsuke.accmod.Restricted;
 import org.kohsuke.accmod.restrictions.NoExternalUse;
@@ -796,6 +801,85 @@ public class EC2Cloud extends Cloud {
         }
     }
 
+    /**
+     * Checks the name of a template that is added or renamed.
+     *
+     * @param name the name
+     * @param template the template that is renamed, or {@code null} for a template that is added
+     * @return the name, trimmed
+     * @throws Failure if the name is not a good name, or another template has it
+     */
+    @NonNull
+    String checkTemplateName(@CheckForNull String name, @CheckForNull SlaveTemplate template) throws Failure {
+        String trimmed = Util.fixNull(name).trim();
+        Jenkins.checkGoodName(trimmed);
+        SlaveTemplate other = getTemplateByName(trimmed);
+        if (other != null && other != template) {
+            throw new Failure(Messages.EC2Cloud_TemplateNameNotUnique(trimmed));
+        }
+        return trimmed;
+    }
+
+    /**
+     * Adds a template, with a name no other template has.
+     */
+    void addNamedTemplate(@NonNull SlaveTemplate template) throws Failure {
+        synchronized (TEMPLATES_LOCK) {
+            template.setName(checkTemplateName(template.getName(), null));
+            List<SlaveTemplate> templatesHolder = new ArrayList<>(templates);
+            templatesHolder.add(template);
+            template.parent = this;
+            templates = templatesHolder;
+        }
+    }
+
+    /**
+     * Replaces a template with its new settings, in the same place in the list.
+     *
+     * @throws Descriptor.FormException if the template was removed meanwhile, or its new name is another template's
+     */
+    void replaceTemplate(@NonNull SlaveTemplate template, @NonNull SlaveTemplate newTemplate)
+            throws Descriptor.FormException {
+        synchronized (TEMPLATES_LOCK) {
+            int index = templates.indexOf(template);
+            if (index < 0) {
+                throw new Descriptor.FormException(Messages.EC2Cloud_TemplateChangedMeanwhile(), "name");
+            }
+            try {
+                newTemplate.setName(checkTemplateName(newTemplate.getName(), template));
+            } catch (Failure e) {
+                throw new Descriptor.FormException(e.getMessage(), "name");
+            }
+            List<SlaveTemplate> templatesHolder = new ArrayList<>(templates);
+            templatesHolder.set(index, newTemplate);
+            newTemplate.parent = this;
+            templates = templatesHolder;
+        }
+    }
+
+    void removeTemplate(@NonNull SlaveTemplate template) {
+        synchronized (TEMPLATES_LOCK) {
+            List<SlaveTemplate> templatesHolder = new ArrayList<>(templates);
+            templatesHolder.remove(template);
+            templates = templatesHolder;
+        }
+    }
+
+    /**
+     * Puts the templates in the order of the names given. Templates not named, such as ones added since the list
+     * was shown, keep their order after the others.
+     */
+    void reorderTemplates(@NonNull List<String> names) {
+        synchronized (TEMPLATES_LOCK) {
+            List<SlaveTemplate> templatesHolder = new ArrayList<>(templates);
+            templatesHolder.sort(Comparator.comparingInt(t -> {
+                int index = names.indexOf(t.getName());
+                return index < 0 ? names.size() : index;
+            }));
+            templates = templatesHolder;
+        }
+    }
+
     private void migratePrivateSshKeyToCredential(String privateKey) {
         // GET matching private key credential from Credential API if exists
         Optional<SSHUserPrivateKey> keyCredential = SystemCredentialsProvider.getInstance().getCredentials().stream()
@@ -1002,6 +1086,84 @@ public class EC2Cloud extends Cloud {
             }
         }
         return null;
+    }
+
+    public Descriptor<SlaveTemplate> getTemplateDescriptor() {
+        return Jenkins.get().getDescriptorOrDie(SlaveTemplate.class);
+    }
+
+    /**
+     * Adds a template from the dialog of the list of templates: a copy of the template chosen, or else a template
+     * made with the form of a new template.
+     */
+    @POST
+    public void doCreateTemplate(
+            StaplerRequest2 req, StaplerResponse2 rsp, @QueryParameter String name, @QueryParameter String from)
+            throws IOException, ServletException {
+        Jenkins j = Jenkins.get();
+        j.checkPermission(Jenkins.ADMINISTER);
+        String checkedName = checkTemplateName(name, null);
+        if (Util.fixEmpty(from) == null) {
+            JSONObject instance = new JSONObject();
+            instance.put("name", checkedName);
+            instance.put("description", checkedName);
+            req.setAttribute("instance", instance);
+            req.getView(this, "_newTemplate.jelly").forward(req, rsp);
+            return;
+        }
+        SlaveTemplate source = getTemplateByName(from);
+        if (source == null) {
+            throw new Failure(Messages.EC2Cloud_NoSuchTemplate(from));
+        }
+        SlaveTemplate copy = (SlaveTemplate) Jenkins.XSTREAM2.fromXML(Jenkins.XSTREAM2.toXML(source));
+        copy.setName(checkedName);
+        copy.description = checkedName;
+        addNamedTemplate(copy);
+        j.save();
+        rsp.sendRedirect2(Functions.getNearestAncestorUrl(req, this) + "/" + copy.getUrl());
+    }
+
+    @POST
+    public HttpResponse doSubmitNewTemplate(StaplerRequest2 req)
+            throws IOException, ServletException, Descriptor.FormException {
+        Jenkins j = Jenkins.get();
+        j.checkPermission(Jenkins.ADMINISTER);
+        SlaveTemplate template = getTemplateDescriptor().newInstance(req, req.getSubmittedForm());
+        try {
+            addNamedTemplate(template);
+        } catch (Failure e) {
+            throw new Descriptor.FormException(e.getMessage(), "name");
+        }
+        j.save();
+        return FormApply.success("templates");
+    }
+
+    /**
+     * Puts the templates in the order the list of templates sends, after templates were moved there. The order
+     * matters, as the first template that matches a label is used, unless the cloud rotates templates.
+     */
+    @POST
+    public HttpResponse doReorderTemplates(StaplerRequest2 req) throws IOException {
+        Jenkins j = Jenkins.get();
+        j.checkPermission(Jenkins.ADMINISTER);
+        String[] names = req.getParameterValues("template");
+        if (names != null) {
+            reorderTemplates(Arrays.asList(names));
+            j.save();
+        }
+        return HttpResponses.redirectTo("templates");
+    }
+
+    @Override
+    public Cloud reconfigure(@NonNull StaplerRequest2 req, JSONObject form) throws Descriptor.FormException {
+        EC2Cloud cloud = (EC2Cloud) super.reconfigure(req, form);
+        synchronized (TEMPLATES_LOCK) {
+            cloud.templates = templates;
+            for (SlaveTemplate t : templates) {
+                t.parent = cloud;
+            }
+        }
+        return cloud;
     }
 
     /**

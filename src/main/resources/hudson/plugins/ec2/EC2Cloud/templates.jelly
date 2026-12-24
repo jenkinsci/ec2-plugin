@@ -1,0 +1,132 @@
+<?jelly escape-by-default='true'?>
+<j:jelly xmlns:j="jelly:core" xmlns:st="jelly:stapler" xmlns:l="/lib/layout" xmlns:dd="/lib/layout/dropdowns"
+         xmlns:f="/lib/form">
+  <l:cloud-subpage cloud="${it}" title="${%Templates}">
+    <st:adjunct includes="hudson.plugins.ec2.EC2Cloud.template-list"/>
+    <st:adjunct includes="lib.form.confirm"/>
+    <l:app-bar title="${%Templates}" headingLevel="h2">
+      <l:isAdmin>
+        <l:dialog title="${%New template}">
+          <f:form method="post" action="createTemplate" name="newTemplate">
+            <f:entry title="${%Name}">
+              <f:textbox name="name"/>
+            </f:entry>
+            <j:if test="${!empty it.templates}">
+              <f:entry title="${%Copy an existing template}">
+                <div class="jenkins-select">
+                  <select name="from" class="jenkins-select__input">
+                    <option value="">${%None}</option>
+                    <j:forEach var="template" items="${it.templates}">
+                      <option value="${template.name}">${template.name}</option>
+                    </j:forEach>
+                  </select>
+                </div>
+              </f:entry>
+            </j:if>
+            <input type="hidden" name="${h.getCrumbRequestField()}" value="${h.getCrumb(request2)}"/>
+            <f:bottomButtonBar borderless="true">
+              <button data-id="cancel" type="button" class="jenkins-button">${%Cancel}</button>
+              <f:submit value="${%Create}"/>
+            </f:bottomButtonBar>
+          </f:form>
+        </l:dialog>
+        <button name="newTemplate" type="button" class="jenkins-button jenkins-button--primary"
+                data-type="dialog-opener" data-dialog-id="${dialogId}">
+          <l:icon src="symbol-add"/>
+          ${%Add a template}
+        </button>
+      </l:isAdmin>
+    </l:app-bar>
+    <j:set var="admin" value="${app.hasPermission(app.ADMINISTER)}"/>
+
+    <j:choose>
+      <j:when test="${empty it.templates}">
+        <l:notice title="${%No templates yet}" icon="symbol-details">
+          ${%empty}
+        </l:notice>
+      </j:when>
+      <j:otherwise>
+        <j:set var="cloudUrl" value="${h.getNearestAncestorUrl(request2, it)}/"/>
+        <f:form method="post" name="config" action="reorderTemplates">
+        <div id="templates" class="ec2-templates ${admin ? 'with-drag-drop' : null}">
+          <j:forEach var="template" items="${it.templates}">
+            <j:set var="templateUrl" value="${cloudUrl}${template.url}"/>
+            <j:set var="windows" value="${template.amiType.windows}"/>
+            <div class="repeated-chunk">
+            <div class="ec2-template-card">
+              <j:if test="${admin}">
+                <div class="dd-handle" tooltip="${%Drag to change the order}"/>
+                <input type="hidden" name="template" value="${template.name}"/>
+              </j:if>
+              <div class="ec2-template-card__icon">
+                <l:icon src="${windows ? 'symbol-windows' : 'symbol-computer'}"/>
+              </div>
+              <div class="ec2-template-card__inner">
+                <div class="ec2-template-card__title">
+                  <span class="ec2-template-card__os">
+                    <l:icon src="${windows ? 'symbol-windows' : 'symbol-computer'}"/>
+                  </span>
+                  <a href="${templateUrl}">${template.name}</a>
+                  <j:if test="${template.spotConfig != null}">
+                    <span class="jenkins-badge">${%Spot}</span>
+                  </j:if>
+                </div>
+                <j:if test="${!empty(template.description) and template.description != template.name}">
+                  <div class="ec2-template-card__description">${template.description}</div>
+                </j:if>
+                <div class="ec2-template-card__details">
+                  <span>${empty(template.ami) ? '%AMI from filters' : template.ami}</span>
+                  <j:if test="${!empty(template.type)}">
+                    <span>${template.type}</span>
+                  </j:if>
+                  <j:if test="${!empty(template.zone)}">
+                    <span>${template.zone}</span>
+                  </j:if>
+                </div>
+                <div class="ec2-template-card__labels">
+                  <j:forEach var="label" items="${template.labelSet}">
+                    <a class="ec2-template-chip" href="${rootURL}/${label.url}">${label.name}</a>
+                  </j:forEach>
+                  <j:if test="${template.mode.name() == 'NORMAL'}">
+                    <span class="ec2-template-chip ec2-template-chip--muted"
+                          tooltip="${%any_job_tooltip}">${%Any job}</span>
+                  </j:if>
+                </div>
+              </div>
+              <div class="ec2-template-card__controls ignore-dirty-panel">
+                <a href="${templateUrl}" class="jenkins-button jenkins-button--tertiary"
+                   tooltip="${admin ? '%Configure' : '%View Configuration'}">
+                  <l:icon src="symbol-settings"/>
+                </a>
+                <l:isAdmin>
+                  <l:overflowButton clazz="jenkins-button--tertiary">
+                    <dd:custom>
+                      <l:confirmationLink class="jenkins-dropdown__item jenkins-!-destructive-color"
+                                          href="${templateUrl}doDelete"
+                                          title="${%Delete template}"
+                                          message="${%delete.template(template.name)}"
+                                          post="true"
+                                          destructive="true">
+                        <div class="jenkins-dropdown__item__icon">
+                          <l:icon src="symbol-trash"/>
+                        </div>
+                        ${%Delete template}
+                      </l:confirmationLink>
+                    </dd:custom>
+                  </l:overflowButton>
+                </l:isAdmin>
+              </div>
+            </div>
+            </div>
+          </j:forEach>
+        </div>
+        <j:if test="${admin}">
+          <f:bottomButtonBar hidden="true">
+            <f:submit value="${%Save}"/>
+          </f:bottomButtonBar>
+        </j:if>
+        </f:form>
+      </j:otherwise>
+    </j:choose>
+  </l:cloud-subpage>
+</j:jelly>

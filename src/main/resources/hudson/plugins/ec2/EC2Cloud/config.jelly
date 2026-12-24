@@ -35,10 +35,4 @@ THE SOFTWARE.
       </f:block>
     </f:repeatableProperty>
   </f:entry>
-
-  <f:entry title="${%AMIs}" description="${%List of AMIs to be launched as agents}">
-    <f:repeatable field="templates">
-      <st:include page="config.jelly" class="${descriptor.clazz}" />
-    </f:repeatable>
-  </f:entry>
 </j:jelly>

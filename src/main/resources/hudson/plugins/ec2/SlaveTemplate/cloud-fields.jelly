@@ -1,0 +1,17 @@
+<?jelly escape-by-default='true'?>
+<!--
+  The settings of the cloud that the checks of a template's form send to EC2, and the names that the check of the
+  template's name needs. Expects the variables "cloud", and "originalName" for a template that exists already.
+-->
+<j:jelly xmlns:j="jelly:core">
+  <div class="jenkins-hidden">
+    <input type="hidden" name="cloudName" value="${cloud.name}"/>
+    <input type="hidden" name="originalName" value="${originalName}"/>
+    <input type="hidden" name="useInstanceProfileForCredentials" value="${cloud.useInstanceProfileForCredentials}"/>
+    <input type="hidden" name="credentialsId" value="${cloud.credentialsId}"/>
+    <input type="hidden" name="region" value="${cloud.region}"/>
+    <input type="hidden" name="altEC2Endpoint" value="${cloud.altEC2Endpoint}"/>
+    <input type="hidden" name="roleArn" value="${cloud.roleArn}"/>
+    <input type="hidden" name="roleSessionName" value="${cloud.roleSessionName}"/>
+  </div>
+</j:jelly>
