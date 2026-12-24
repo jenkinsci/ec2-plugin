@@ -7,14 +7,11 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.sameInstance;
 
-import hudson.model.User;
 import hudson.util.FormValidation;
 import java.net.URL;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import jenkins.model.Jenkins;
-import jenkins.model.experimentalflags.UserExperimentalFlagsProperty;
 import org.htmlunit.HttpMethod;
 import org.htmlunit.Page;
 import org.htmlunit.WebRequest;
@@ -50,10 +47,6 @@ class TemplatesTabTest {
                 .grant(Jenkins.READ, Jenkins.SYSTEM_READ)
                 .everywhere()
                 .to("reader"));
-        for (String user : List.of("admin", "reader")) {
-            User.getById(user, true)
-                    .addProperty(new UserExperimentalFlagsProperty(Map.of("new-agent-page.flag", "true")));
-        }
         cloud = new EC2Cloud(
                 "ec2",
                 true,
