@@ -1,0 +1,19 @@
+---
+jenkins:
+  clouds:
+    - amazonEC2:
+        name: "named"
+        useInstanceProfileForCredentials: true
+        templates:
+          - name: "builder"
+            description: "Linux build"
+            ami: "ami-1111"
+            labelString: "linux"
+            mode: "NORMAL"
+          - description: "Linux build"
+            ami: "ami-2222"
+            labelString: "linux"
+            mode: "NORMAL"
+          - ami: "ami-3333"
+            labelString: "linux"
+            mode: "NORMAL"

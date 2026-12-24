@@ -30,6 +30,7 @@
       minimumNumberOfSpareInstances: 0
       mode: NORMAL
       monitoring: false
+      name: "ami-12345"
       numExecutors: 1
       remoteFS: "C:\\Users\\ec2-user"
       spotConfig:

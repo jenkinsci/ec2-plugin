@@ -1,0 +1,32 @@
+<?xml version='1.1' encoding='UTF-8'?>
+<hudson>
+	<numExecutors>0</numExecutors>
+	<clouds>
+		<hudson.plugins.ec2.EC2Cloud>
+			<name>ec2-old</name>
+			<templates>
+				<hudson.plugins.ec2.SlaveTemplate>
+					<ami>ami-1111</ami>
+					<description>Linux build</description>
+				</hudson.plugins.ec2.SlaveTemplate>
+				<hudson.plugins.ec2.SlaveTemplate>
+					<ami>ami-2222</ami>
+					<description>Linux build</description>
+				</hudson.plugins.ec2.SlaveTemplate>
+				<hudson.plugins.ec2.SlaveTemplate>
+					<ami>ami-3333</ami>
+				</hudson.plugins.ec2.SlaveTemplate>
+				<hudson.plugins.ec2.SlaveTemplate>
+					<description>Linux build-2</description>
+				</hudson.plugins.ec2.SlaveTemplate>
+				<hudson.plugins.ec2.SlaveTemplate>
+					<description>  </description>
+				</hudson.plugins.ec2.SlaveTemplate>
+				<hudson.plugins.ec2.SlaveTemplate>
+					<ami>ami-6666</ami>
+					<description>Windows: x64/arm.</description>
+				</hudson.plugins.ec2.SlaveTemplate>
+			</templates>
+		</hudson.plugins.ec2.EC2Cloud>
+	</clouds>
+</hudson>

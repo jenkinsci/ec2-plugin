@@ -38,7 +38,7 @@ THE SOFTWARE.
               <button class="jenkins-dropdown__item"
                       data-type="ec2-provision"
                       data-form="${formId}"
-                      data-url="${t.description}">
+                      data-url="${t.name}">
                 ${t.displayName}
               </button>
             </dd:custom>

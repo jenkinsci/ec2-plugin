@@ -227,6 +227,8 @@ public class SlaveTemplate implements Describable<SlaveTemplate> {
 
     public final String description;
 
+    private String name;
+
     public final String zone;
 
     public final SpotConfiguration spotConfig;
@@ -2206,6 +2208,18 @@ public class SlaveTemplate implements Describable<SlaveTemplate> {
 
     public String getDescription() {
         return description;
+    }
+
+    /**
+     * @return the name of the template, unique within its cloud, which its page's URL has
+     */
+    public String getName() {
+        return name;
+    }
+
+    @DataBoundSetter
+    public void setName(String name) {
+        this.name = Util.fixEmptyAndTrim(name);
     }
 
     public String getType() {

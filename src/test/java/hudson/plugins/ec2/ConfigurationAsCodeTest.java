@@ -79,6 +79,7 @@ class ConfigurationAsCodeTest {
         assertEquals(1, templates.size());
         final SlaveTemplate slaveTemplate = templates.get(0);
         assertEquals("ami-5678", slaveTemplate.getAmi());
+        assertEquals("ami-5678", slaveTemplate.getName());
         assertEquals("/mnt/jenkins", slaveTemplate.remoteFS);
 
         assertEquals("linux clear", slaveTemplate.getLabelString());
@@ -182,6 +183,17 @@ class ConfigurationAsCodeTest {
         final SlaveTemplate slaveTemplate = templates.get(0);
         assertNotNull(slaveTemplate.spotConfig);
         assertEquals(AssociateIPStrategy.DEFAULT, slaveTemplate.associateIPStrategy);
+    }
+
+    @Test
+    @ConfiguredWithCode("Unix-withNames.yml")
+    void testTemplateNames(JenkinsConfiguredWithCodeRule j) {
+        EC2Cloud ec2Cloud = (EC2Cloud) Jenkins.get().getCloud("named");
+        assertNotNull(ec2Cloud);
+        assertEquals(
+                List.of("builder", "Linux build", "ami-3333"),
+                ec2Cloud.getTemplates().stream().map(SlaveTemplate::getName).toList());
+        assertEquals("ami-1111", ec2Cloud.getTemplate("builder").getAmi());
     }
 
     @Test

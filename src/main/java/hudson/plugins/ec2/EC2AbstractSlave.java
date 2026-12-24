@@ -555,7 +555,7 @@ public abstract class EC2AbstractSlave extends Slave {
         if (o.maxTotalUses == 0) {
             EC2Cloud cloud = getCloud();
             if (cloud != null) {
-                SlaveTemplate template = cloud.getTemplate(o.templateDescription);
+                SlaveTemplate template = cloud.getTemplateByDescription(o.templateDescription);
                 if (template != null) {
                     if (template.getMaxTotalUses() == -1) {
                         o.maxTotalUses = -1;

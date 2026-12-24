@@ -326,6 +326,8 @@ public class EC2Cloud extends Cloud {
      */
     private final int instanceCap;
 
+    private static final Object TEMPLATES_LOCK = new Object();
+
     private List<? extends SlaveTemplate> templates;
 
     private transient KeyPair usableKeyPair;
@@ -763,27 +765,35 @@ public class EC2Cloud extends Cloud {
 
     public void addTemplate(SlaveTemplate newTemplate) throws Exception {
         String newTemplateDescription = newTemplate.description;
-        if (getTemplate(newTemplateDescription) != null) {
-            throw new Exception(
-                    String.format("A SlaveTemplate with description %s already exists", newTemplateDescription));
+        synchronized (TEMPLATES_LOCK) {
+            if (getTemplateByDescription(newTemplateDescription) != null) {
+                throw new Exception(
+                        String.format("A SlaveTemplate with description %s already exists", newTemplateDescription));
+            }
+            List<SlaveTemplate> templatesHolder = new ArrayList<>(templates);
+            templatesHolder.add(newTemplate);
+            TemplateNames.assign(templatesHolder);
+            newTemplate.parent = this;
+            templates = templatesHolder;
         }
-        List<SlaveTemplate> templatesHolder = new ArrayList<>(templates);
-        templatesHolder.add(newTemplate);
-        templates = templatesHolder;
     }
 
     public void updateTemplate(SlaveTemplate newTemplate, String oldTemplateDescription) throws Exception {
-        Optional<? extends SlaveTemplate> optionalOldTemplate = templates.stream()
-                .filter(template -> Objects.equals(template.description, oldTemplateDescription))
-                .findFirst();
-        if (optionalOldTemplate.isEmpty()) {
-            throw new Exception(
-                    String.format("A SlaveTemplate with description %s does not exist", oldTemplateDescription));
+        synchronized (TEMPLATES_LOCK) {
+            Optional<? extends SlaveTemplate> optionalOldTemplate = templates.stream()
+                    .filter(template -> Objects.equals(template.description, oldTemplateDescription))
+                    .findFirst();
+            if (optionalOldTemplate.isEmpty()) {
+                throw new Exception(
+                        String.format("A SlaveTemplate with description %s does not exist", oldTemplateDescription));
+            }
+            int oldTemplateIndex = templates.indexOf(optionalOldTemplate.get());
+            List<SlaveTemplate> templatesHolder = new ArrayList<>(templates);
+            templatesHolder.set(oldTemplateIndex, newTemplate);
+            TemplateNames.assign(templatesHolder);
+            newTemplate.parent = this;
+            templates = templatesHolder;
         }
-        int oldTemplateIndex = templates.indexOf(optionalOldTemplate.get());
-        List<SlaveTemplate> templatesHolder = new ArrayList<>(templates);
-        templatesHolder.set(oldTemplateIndex, newTemplate);
-        templates = templatesHolder;
     }
 
     private void migratePrivateSshKeyToCredential(String privateKey) {
@@ -846,6 +856,7 @@ public class EC2Cloud extends Cloud {
             this.hotSpareConfigsByLabel = new ArrayList<>();
         }
 
+        TemplateNames.assign(templates);
         for (SlaveTemplate t : templates) {
             t.parent = this;
         }
@@ -960,10 +971,33 @@ public class EC2Cloud extends Cloud {
         return Collections.unmodifiableList(templates);
     }
 
+    /**
+     * @param template the name of a template, or its description
+     * @return the template with the name, else the first template with the description
+     */
     @CheckForNull
     public SlaveTemplate getTemplate(String template) {
+        SlaveTemplate t = getTemplateByName(template);
+        return t != null ? t : getTemplateByDescription(template);
+    }
+
+    @CheckForNull
+    public SlaveTemplate getTemplateByName(String name) {
         for (SlaveTemplate t : templates) {
-            if (t.description.equals(template)) {
+            if (Objects.equals(t.getName(), name)) {
+                return t;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * @return the first template with the description, as agents know their template by its description
+     */
+    @CheckForNull
+    public SlaveTemplate getTemplateByDescription(String description) {
+        for (SlaveTemplate t : templates) {
+            if (t.description != null && t.description.equals(description)) {
                 return t;
             }
         }
@@ -1916,7 +1950,7 @@ public class EC2Cloud extends Cloud {
      *     no longer be resolved.
      */
     private SlaveTemplate templateOf(EC2AbstractSlave slave, SlaveTemplate fallback) {
-        SlaveTemplate actual = getTemplate(slave.templateDescription);
+        SlaveTemplate actual = getTemplateByDescription(slave.templateDescription);
         return actual == null ? fallback : actual;
     }
 
