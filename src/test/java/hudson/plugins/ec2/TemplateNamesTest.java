@@ -5,7 +5,9 @@ import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.sameInstance;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import hudson.model.Failure;
 import hudson.model.Node;
 import java.nio.file.Files;
 import java.util.Collections;
@@ -45,12 +47,16 @@ class TemplateNamesTest {
         assertThat(names(), is(NAMES));
 
         EC2Cloud cloud = cloud();
-        assertThat(cloud.getTemplate("Linux build-2").getAmi(), is("ami-2222"));
+        assertThat(cloud.getTemplateByName("Linux build-2").getAmi(), is("ami-2222"));
+        assertThat(
+                "a description keeps finding the template with that description",
+                cloud.getTemplate("Linux build-2"),
+                sameInstance(cloud.getTemplates().get(3)));
         assertThat(
                 "agents know their template by its description",
                 cloud.getTemplateByDescription("Linux build-2"),
                 sameInstance(cloud.getTemplates().get(3)));
-        assertThat(cloud.getTemplate("ami-3333").getParent(), sameInstance(cloud));
+        assertThat(cloud.getTemplateByName("ami-3333").getParent(), sameInstance(cloud));
     }
 
     @Test
@@ -60,6 +66,38 @@ class TemplateNamesTest {
         SlaveTemplate third = template("other", "same");
         TemplateNames.assign(List.of(first, second, third));
         assertThat(List.of(first.getName(), second.getName(), third.getName()), contains("same-2", "same", "same-3"));
+    }
+
+    @Test
+    void namesThatAreNotGoodNamesAreReplaced() {
+        SlaveTemplate parent = template("up", "..");
+        SlaveTemplate slash = template("other", "a/b");
+        TemplateNames.assign(List.of(parent, slash));
+        assertThat(List.of(parent.getName(), slash.getName()), contains("up", "a-b"));
+    }
+
+    @Test
+    void updatingATemplateKeepsItsName() throws Exception {
+        EC2Cloud cloud = new EC2Cloud(
+                "ec2",
+                true,
+                null,
+                "us-east-1",
+                null,
+                null,
+                null,
+                List.of(template("one"), template("two")),
+                null,
+                null);
+        cloud.getTemplates().get(0).setName("kept");
+        cloud.updateTemplate(template("renamed"), "one");
+        assertThat(cloud.getTemplates().get(0).getName(), is("kept"));
+        assertThat(cloud.getTemplates().get(0).getDescription(), is("renamed"));
+
+        SlaveTemplate clash = template("again");
+        clash.setName("two");
+        assertThrows(Failure.class, () -> cloud.updateTemplate(clash, "renamed"));
+        assertThat(cloud.getTemplates().stream().map(SlaveTemplate::getName).toList(), contains("kept", "two"));
     }
 
     private static SlaveTemplate template(String description, String name) {

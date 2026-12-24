@@ -39,13 +39,13 @@ THE SOFTWARE.
                       data-type="ec2-provision"
                       data-form="${formId}"
                       data-url="${t.name}">
-                ${t.displayName}
+                ${t.name}
               </button>
             </dd:custom>
           </j:forEach>
         </l:overflowButton>
         <f:form action="${rootURL}/${it.url}/provision" method="post" name="provision" id="${formId}">
-          <input name="template" type="hidden"/>
+          <input name="templateName" type="hidden"/>
         </f:form>
         <st:adjunct includes="hudson.plugins.ec2.EC2Cloud.provision"/>
       </td>

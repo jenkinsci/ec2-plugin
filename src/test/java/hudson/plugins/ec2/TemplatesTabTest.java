@@ -195,8 +195,11 @@ class TemplatesTabTest {
     @Test
     void copiesATemplate() throws Exception {
         try (JenkinsRule.WebClient wc = r.createWebClient().login("admin")) {
-            Page page = post(wc, "createTemplate", "name", "copy", "from", "second");
-            assertThat(page.getUrl().toString(), containsString(cloud.getUrl() + "template/copy/"));
+            HtmlForm form =
+                    ((HtmlPage) post(wc, "createTemplate", "name", "copy", "from", "second")).getFormByName("config");
+            assertThat("the copy is added once its form is submitted", names(), contains("first", "second"));
+            assertThat(form.getInputByName("_.ami").getValue(), is("ami-second"));
+            r.submit(form);
         }
         assertThat(names(), contains("first", "second", "copy"));
         SlaveTemplate copy = cloud().getTemplateByName("copy");
@@ -204,6 +207,36 @@ class TemplatesTabTest {
         assertThat(copy.getLabelString(), is("linux"));
         assertThat(copy.getDescription(), is("copy"));
         assertThat(copy.getParent(), sameInstance(cloud()));
+        assertThat(cloud().getTemplateByName("second").getDescription(), is("second"));
+    }
+
+    @Test
+    void copiesGetADescriptionNoOtherTemplateHas() throws Exception {
+        try (JenkinsRule.WebClient wc = r.createWebClient().login("admin")) {
+            HtmlForm form = wc.goTo(cloud.getUrl() + "template/first/").getFormByName("config");
+            form.getInputByName("_.name").setValue("renamed");
+            r.submit(form);
+
+            r.submit(
+                    ((HtmlPage) post(wc, "createTemplate", "name", "first", "from", "second")).getFormByName("config"));
+        }
+        assertThat(cloud().getTemplateByName("first").getDescription(), is("first-2"));
+        assertThat(cloud().getTemplate("first"), sameInstance(cloud().getTemplateByName("renamed")));
+    }
+
+    @Test
+    void descriptionsOfNewAndChangedTemplatesMustBeUnique() throws Exception {
+        try (JenkinsRule.WebClient wc = r.createWebClient().login("admin")) {
+            wc.setThrowExceptionOnFailingStatusCode(false);
+            HtmlForm form = ((HtmlPage) post(wc, "createTemplate", "name", "third")).getFormByName("config");
+            form.getInputByName("_.description").setValue("first");
+            assertThat(r.submit(form).getWebResponse().getStatusCode(), is(400));
+
+            form = wc.goTo(cloud.getUrl() + "template/second/").getFormByName("config");
+            form.getInputByName("_.description").setValue("first");
+            assertThat(r.submit(form).getWebResponse().getStatusCode(), is(400));
+        }
+        assertThat(names(), contains("first", "second"));
         assertThat(cloud().getTemplateByName("second").getDescription(), is("second"));
     }
 
@@ -233,8 +266,22 @@ class TemplatesTabTest {
             r.submit(wc.goTo(cloud.getUrl() + "configure").getFormByName("config"));
         }
         EC2Cloud saved = cloud();
-        assertThat(saved.getTemplates(), is(before));
+        assertThat(names(), contains("first", "second"));
+        assertThat(saved.getTemplateByName("first").getAmi(), is(before.get(0).getAmi()));
         assertThat(saved.getTemplates().get(0).getParent(), sameInstance(saved));
+    }
+
+    @Test
+    void aRefusedRenameOfTheCloudLeavesItsTemplatesAlone() throws Exception {
+        r.jenkins.clouds.add(new EC2Cloud("other", true, null, "us-east-1", null, null, null, List.of(), null, null));
+        try (JenkinsRule.WebClient wc = r.createWebClient().login("admin")) {
+            wc.setThrowExceptionOnFailingStatusCode(false);
+            HtmlForm form = wc.goTo(cloud.getUrl() + "configure").getFormByName("config");
+            form.getInputByName("_.name").setValue("other");
+            assertThat(r.submit(form).getWebResponse().getStatusCode(), is(400));
+        }
+        assertThat(cloud(), sameInstance(cloud));
+        assertThat(cloud.getTemplateByName("first").getParent(), sameInstance(cloud));
     }
 
     private Page post(JenkinsRule.WebClient wc, String path, String... parameters) throws Exception {

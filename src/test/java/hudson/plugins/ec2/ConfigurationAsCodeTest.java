@@ -193,7 +193,7 @@ class ConfigurationAsCodeTest {
         assertEquals(
                 List.of("builder", "Linux build", "ami-3333"),
                 ec2Cloud.getTemplates().stream().map(SlaveTemplate::getName).toList());
-        assertEquals("ami-1111", ec2Cloud.getTemplate("builder").getAmi());
+        assertEquals("ami-1111", ec2Cloud.getTemplateByName("builder").getAmi());
     }
 
     @Test

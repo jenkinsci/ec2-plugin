@@ -29,12 +29,13 @@ final class TemplateNames {
         List<SlaveTemplate> toName = new ArrayList<>();
         for (SlaveTemplate template : templates) {
             String name = template.getName();
-            if (name == null || !taken.add(name)) {
+            if (name == null || !name.equals(sanitize(name)) || !taken.add(name)) {
                 toName.add(template);
             }
         }
         for (SlaveTemplate template : toName) {
-            String base = template.getName() != null ? template.getName() : generate(template);
+            String given = sanitize(template.getName());
+            String base = given != null ? given : generate(template);
             String name = base;
             for (int i = 2; !taken.add(name); i++) {
                 name = base + "-" + i;
