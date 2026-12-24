@@ -94,6 +94,8 @@ class TemplatesTabTest {
             assertThat(
                     post(wc, "createTemplate", "name", "new").getWebResponse().getStatusCode(), is(403));
             assertThat(post(wc, "template/first/doDelete").getWebResponse().getStatusCode(), is(403));
+            assertThat(post(wc, "template/first/configSubmit").getWebResponse().getStatusCode(), is(403));
+            assertThat(post(wc, "submitNewTemplate").getWebResponse().getStatusCode(), is(403));
             assertThat(
                     post(wc, "reorderTemplates", "template", "second", "template", "first")
                             .getWebResponse()
@@ -212,6 +214,21 @@ class TemplatesTabTest {
 
             r.submit(
                     ((HtmlPage) post(wc, "createTemplate", "name", "first", "from", "second")).getFormByName("config"));
+        }
+        assertThat(cloud().getTemplateByName("first").getDescription(), is("first-2"));
+        assertThat(cloud().getTemplate("first"), sameInstance(cloud().getTemplateByName("renamed")));
+    }
+
+    @Test
+    void newTemplatesGetADescriptionNoOtherTemplateHas() throws Exception {
+        try (JenkinsRule.WebClient wc = r.createWebClient().login("admin")) {
+            HtmlForm form = wc.goTo(cloud.getUrl() + "template/first/").getFormByName("config");
+            form.getInputByName("_.name").setValue("renamed");
+            r.submit(form);
+
+            form = ((HtmlPage) post(wc, "createTemplate", "name", "first")).getFormByName("config");
+            form.getInputByName("_.ami").setValue("ami-new");
+            r.submit(form);
         }
         assertThat(cloud().getTemplateByName("first").getDescription(), is("first-2"));
         assertThat(cloud().getTemplate("first"), sameInstance(cloud().getTemplateByName("renamed")));

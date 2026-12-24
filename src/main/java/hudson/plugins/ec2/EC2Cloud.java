@@ -768,6 +768,17 @@ public class EC2Cloud extends Cloud {
         this.altEC2Endpoint = altEC2Endpoint;
     }
 
+    /**
+     * Adds a template at the end of the list of templates.
+     *
+     * <p>The template may be renamed, where {@link #updateTemplate} refuses the name instead: a template without a
+     * name gets one made from its description or AMI ID, characters that are not allowed in a name are replaced
+     * with {@code -}, and a name that another template already has gets a suffix such as {@code -2}. Read the name
+     * back with {@link SlaveTemplate#getName()} after adding the template.
+     *
+     * @param newTemplate the template
+     * @throws Exception if another template has the description of the template
+     */
     public void addTemplate(SlaveTemplate newTemplate) throws Exception {
         String newTemplateDescription = newTemplate.description;
         synchronized (TEMPLATES_LOCK) {
@@ -1134,6 +1145,7 @@ public class EC2Cloud extends Cloud {
     }
 
     @CheckForNull
+    @StaplerNotDispatchable
     public SlaveTemplate getTemplateByName(String name) {
         for (SlaveTemplate t : templates) {
             if (Objects.equals(t.getName(), name)) {
@@ -1147,6 +1159,7 @@ public class EC2Cloud extends Cloud {
      * @return the first template with the description, as agents know their template by its description
      */
     @CheckForNull
+    @StaplerNotDispatchable
     public SlaveTemplate getTemplateByDescription(String description) {
         for (SlaveTemplate t : templates) {
             if (t.description != null && t.description.equals(description)) {
@@ -1174,7 +1187,7 @@ public class EC2Cloud extends Cloud {
         if (Util.fixEmpty(from) == null) {
             JSONObject instance = new JSONObject();
             instance.put("name", checkedName);
-            instance.put("description", checkedName);
+            instance.put("description", unusedDescription(checkedName));
             req.setAttribute("instance", instance);
             req.getView(this, "_newTemplate.jelly").forward(req, rsp);
             return;

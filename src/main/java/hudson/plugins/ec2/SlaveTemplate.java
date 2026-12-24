@@ -4038,10 +4038,11 @@ public class SlaveTemplate implements Describable<SlaveTemplate> {
                 return FormValidation.ok();
             }
             try {
-                Jenkins.checkGoodName(Util.fixNull(value).trim());
                 Cloud cloud = Jenkins.get().getCloud(Util.fixNull(cloudName));
                 if (cloud instanceof EC2Cloud ec2Cloud) {
                     ec2Cloud.checkTemplateName(value, ec2Cloud.getTemplateByName(originalName));
+                } else {
+                    Jenkins.checkGoodName(Util.fixNull(value).trim());
                 }
                 return FormValidation.ok();
             } catch (Failure e) {

@@ -1,4 +1,9 @@
 <div>
   The name of this template, unique within the cloud. It is part of the address of the template's page.
   Templates saved before templates had names are named after their description, or else their AMI ID.
+  <p>
+    In configuration as code, set <code>name</code> on each template. A template without it gets a name made from
+    its description, or else its AMI ID, with a suffix such as <code>-2</code> when another template already has
+    that name, so reordering or adding templates can change the name.
+  </p>
 </div>
